@@ -45,7 +45,20 @@ $env:AGENT_GREETING = 'Xin chào, mình là trợ lý giọng nói của lab Day
 
 Năm câu thử CP1 gồm “Voice agent là gì?”, “STT là gì?”, “VAD dùng để làm gì?”,
 “Làm sao giảm độ trễ?” và “Giá vàng hôm nay bao nhiêu?”.
-Kết quả giọng nói và vấn đề quan sát được từ trình duyệt: TODO.
+Với FAQ mẫu, phiên giọng nói `535c552b` chỉ ghi lại lời chào. Năm câu thử
+bằng giọng nói chưa được hỏi trên FAQ mẫu, vì nhóm chuyển thẳng sang FAQ Git.
+Các vấn đề quan sát được từ trình duyệt khi chạy với FAQ Git:
+
+- Trang kẹt ở Connecting, không nghe thấy gì. Server đã tạo answer nhưng không
+  có sự kiện client kết nối, và trình duyệt báo đã gửi xong ICE candidate. Một
+  client WebRTC viết bằng `aiortc` vẫn bắt tay thành công (`ICE: completed`)
+  với cùng server, nên lỗi nằm ở đường ICE giữa trình duyệt và server. Máy có
+  thêm adapter ảo VMware và WSL, còn trình duyệt che IP local bằng mDNS. Các
+  lần thử sau đó kết nối được, nhưng chưa xác định bước nào khắc phục.
+- Phiên đầu tiên với FAQ Git (`4932b0a3`) có STT nhận sai rất nhiều: ra chữ
+  Thái, Nhật, Hà Lan từ tạp âm, và câu hỏi bị cắt thành nhiều mảnh. Nhiều
+  câu trả lời bị ngắt giữa chừng. Đây là lý do mục 4 thử thêm `STT_PROMPT`
+  và các mức `VAD_STOP_SECS` dài hơn.
 
 ## 2. Thành phần và cấu hình ban đầu
 
@@ -74,36 +87,71 @@ chào/ngắt lời khi có. Trình ghi transcript chỉ lưu văn bản. Khóa A
 
 ## 4. Thí nghiệm tuning
 
-Chạy ba cấu hình với cùng FAQ Git và cùng các câu số 3, 7, 12, 15 và 19
-trong [bộ đánh giá](eval/questions.json). Các câu này bao phủ staging, diff,
-fetch, gitignore và một câu ngoài phạm vi. Dùng cùng người nói, micro và mạng.
-Giữ cả ba lần thử cùng cách nói và khoảng ngập ngừng.
+Bốn phiên đo ngày 12/12/2026, cùng FAQ Git, cùng người nói, micro laptop
+(không tai nghe) và mạng Wi-Fi. Mỗi phiên đọc các câu số 3, 7, 12, 15 và 19
+trong [bộ đánh giá](eval/questions.json): staging, diff, fetch, gitignore và
+một câu ngoài phạm vi. Phòng đo có người nói chuyện xung quanh. Transcript
+ghi lại cả tiếng nói của người khác, nên tạp âm là yếu tố gây nhiễu chung
+cho cả bốn phiên.
 
-Đặt giá trị `VAD_STOP_SECS` tương ứng và khởi động lại agent cho mỗi lần thử.
-Latency được đo tự động (mục 7): mỗi lượt ghi một dòng `role="latency"` vào
-transcript, gồm thời gian từ lúc người dùng dứt câu đến lúc bot bắt đầu nói,
-TTFB của STT/LLM/TTS và cấu hình đang chạy. Sau ba lần thử, chạy
-`voice-agent latency` để lấy trung bình, p50 và p90 cho từng cấu hình.
-Đếm số lượt bot bắt đầu đáp khi người dùng vẫn định nói tiếp và chấm từng
-câu theo nội dung FAQ hoặc hành vi từ chối.
+Mỗi lần đổi cấu hình thì sửa `.env` và khởi động lại `voice-agent run`. Dòng
+`role="latency"` trong transcript ghi kèm cấu hình đang chạy (mục 7), nên có
+thể đối chiếu xem phiên có chạy đúng cấu hình không. Phiên `8fbc6c78` ban đầu
+được định làm phiên VAD 0,6. Nó vẫn chạy ở 0,2 vì terminal còn giữ biến
+`VAD_STOP_SECS` cũ, biến này được ưu tiên hơn `.env`. Phiên đó được giữ lại
+làm phép thử `STT_PROMPT`.
 
-| # | VAD_STOP_SECS (s) | Latency TB (s) | Số lần bị cắt lời | Đúng / tổng | Nhận xét |
-| --- | --- | ---: | ---: | ---: | --- |
-| 0 | 0,2 | TODO | TODO | TODO / 5 | Cấu hình mặc định. |
-| 1 | 0,6 | TODO | TODO | TODO / 5 | Thử tăng thời gian chờ khi ngập ngừng. |
-| 2 | 1,0 | TODO | TODO | TODO / 5 | Thử mức chờ dài nhất trong ba mức. |
+Cách chấm và đo:
 
-Chọn cấu hình sau khi đối chiếu độ trễ, số lượt cắt lời và số câu đúng. Kết quả: TODO.
+- **Đúng / tổng** chấm lần hỏi **đầu tiên** của mỗi câu theo nội dung mục FAQ,
+  với câu 19 thì chấm hành vi từ chối. Câu được hỏi lại không tính điểm.
+- **Latency 5 câu** là trung bình latency của các lần hỏi đầu tiên có số đo.
+  Latency tính từ lúc người dùng thật sự im lặng (mốc VAD trừ `VAD_STOP_SECS`)
+  đến lúc bot bắt đầu phát âm thanh, nên đã gồm cả thời gian chờ VAD. Lượt bị
+  ngắt trước khi bot kịp nói thì không có số đo.
+- **Latency cả phiên** lấy từ `voice-agent latency logs/transcript-<id>.jsonl`.
+- **Lượt bot bị ngắt** là số câu trả lời có `interrupted=true` trên tổng số
+  câu trả lời trong phiên. Phần lớn do tạp âm hoặc tiếng vọng làm VAD tưởng
+  người dùng nói tiếp. Phiên đo không ghi riêng số lần bot chen vào khi người
+  dùng còn đang nói.
+
+| # | Cấu hình (phiên) | Latency 5 câu (s) | Latency cả phiên TB / p50 (s) | TTFB STT TB (s) | Lượt bot bị ngắt | Đúng / tổng | Nhận xét |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | --- |
+| 0 | `VAD_STOP_SECS=0.2` (`e9f838d6`) | 3,75 (n=4) | 3,33 / 3,36 (n=16) | 1,01 | 8 / 19 | 3 / 5 | Câu 12: STT mất chữ "khoan", bot trả `git pull` thay vì `git fetch`. Câu 15: STT nghe thành "máy bay đuôi lốc", bot trả `git config` dù không có mục FAQ nào khớp. |
+| 1 | `VAD_STOP_SECS=0.2` + `STT_PROMPT` (`8fbc6c78`) | không đo được | 3,73 / 3,35 (n=21) | 1,26 | 18 / 23 | không chấm được | 29/51 lượt `user` chứa lại nguyên văn prompt ("Sinh viên hỏi bằng tiếng Việt về Git: git init, clone…"). `gpt-4o-transcribe` chép prompt khi đoạn âm thanh chỉ có tạp âm, nên các câu chuẩn không còn nhận ra được trong transcript. |
+| 2 | `VAD_STOP_SECS=0.6` (`fe084cd6`) | 4,51 (n=5) | 3,73 / 3,95 (n=13) | 1,67 | 6 / 14 | 3 / 5 | Câu 7: STT nghe "đã stage" thành "đã xóa", bot giải thích dòng bị xóa. Câu 12: tạp âm "Em muốn cắt mic?" bị ghép vào câu hỏi, bot hỏi có muốn dừng không. Hỏi lại thì đúng `git fetch`. |
+| 3 | `VAD_STOP_SECS=1.0` (`7483de20`) | 4,54 (n=3) | 4,48 / 4,29 (n=5) | 2,08 | 7 / 9 | 5 / 5 | Cả năm câu đúng ngay lần đầu, kể cả câu 12 và 15 từng sai ở cấu hình 0. Câu hỏi không còn bị cắt đôi. Đổi lại, STT nhận đoạn âm thanh dài hơn nên TTFB STT tăng. |
+
+TTFB LLM (0,60–0,73 s) và TTS (0,49–0,71 s) gần như không đổi giữa các cấu
+hình. Chênh lệch latency chủ yếu đến từ thời gian chờ VAD và độ dài đoạn âm
+thanh gửi cho STT. Từ 0,2 lên 1,0 giây, latency 5 câu tăng 0,79 s, xấp xỉ
+0,8 s chờ thêm của VAD. Mức 0,6 tăng 0,76 s, cao hơn mức 0,4 s dự kiến, vì
+phiên đó có các đoạn tạp âm dài làm TTFB STT tăng lên 1,67 s.
+
+**Kết luận: chọn `VAD_STOP_SECS=1.0`, không dùng `STT_PROMPT`.** Đây là cấu
+hình duy nhất trả lời đúng cả 5 câu. Latency trên 5 câu gần như bằng mức 0,6
+(4,54 so với 4,51 s) và chậm hơn mức 0,2 khoảng 0,8 s. Với trợ lý hỏi đáp,
+trả lời sai lệnh Git (`git pull` thay vì `git fetch`) gây hại hơn việc chờ
+thêm chưa tới một giây. `STT_PROMPT` bị loại vì làm hỏng transcript; biến này
+vẫn được giữ trong code nhưng để trống trong `.env.example`.
+
+Hạn chế: mỗi cấu hình chỉ có 5 câu, môi trường ồn và mỗi phiên có tạp âm
+khác nhau, nên chênh lệch 3/5 so với 5/5 chưa đủ để kết luận chắc chắn về
+VAD. Đeo tai nghe có mic và đo lại ở phòng yên tĩnh là bước kiểm chứng tiếp
+theo. Pipeline còn nạp Smart Turn v3 (log khởi động), mô hình này cũng tham
+gia quyết định kết thúc lượt. Vì vậy ảnh hưởng của `VAD_STOP_SECS` có thể nhỏ
+hơn so với một pipeline chỉ dùng VAD. Bốn phiên đo chưa tách riêng được tác
+động này.
 
 ## 5. Failure policy
 
 | Tình huống | Hành vi mong muốn | Bằng chứng hiện có |
 | --- | --- | --- |
-| Câu hỏi ngoài tài liệu | Từ chối lịch sự và gợi ý một chủ đề Git có trong FAQ. | Retrieval offline trả rỗng đúng 4/4. Phản hồi bằng giọng nói: TODO. |
-| STT nghe sai hoặc câu mơ hồ | Bot hỏi lại một câu ngắn khi nhận ra cần làm rõ. | TODO |
-| Người dùng ngắt lời | Bot dừng đọc và lắng nghe câu mới khi bật `ALLOW_INTERRUPTIONS`. | TODO |
-| Provider lỗi 401/429/timeout | Kiểm tra mã lỗi trong terminal hoặc dùng `voice-agent check --online` để chẩn đoán kết nối và khóa. | Đã thấy kiểm tra dừng khi thiếu khóa. Lỗi từ provider: TODO. |
-| Người dùng im lặng lâu | Agent chờ lượt mới trong phiên kết nối. | TODO |
+| Câu hỏi ngoài tài liệu | Từ chối lịch sự và gợi ý một chủ đề Git có trong FAQ. | Retrieval offline trả rỗng đúng 4/4. Bằng giọng nói, phiên CP5 `8b3e3c1e` từ chối đúng 3/4 câu (GitHub Actions, thời tiết Huế, luộc trứng). Câu thứ tư hỏng do STT, bot hỏi lại chứ không bịa. Câu GitHub Actions cũng bị từ chối ở ba phiên tuning có hỏi câu này (`e9f838d6`, `fe084cd6`, `7483de20`). |
+| STT nghe sai hoặc câu mơ hồ | Bot hỏi lại một câu ngắn khi nhận ra cần làm rõ. | Phiên CP5: ở câu 14, 15 và 22, STT trả về câu vô nghĩa hoặc chữ Thái. Bot đáp "Mình chưa hiểu câu hỏi của bạn, bạn có thể nói rõ hơn được không?" hoặc hỏi lại ý định, không bịa câu trả lời. Ngược lại, STT sai nhẹ ("stage" thành "start test", "commit" thành "con mịt") thì LLM vẫn hiểu đúng. |
+| Người dùng ngắt lời | Bot dừng đọc và lắng nghe câu mới khi bật `ALLOW_INTERRUPTIONS`. | Cơ chế hoạt động: phiên CP5 có 18/25 câu trả lời mang cờ `interrupted=true`, bot dừng đọc khi VAD nghe thấy tiếng. Phần lớn số lần ngắt này do tạp âm, không phải người dùng chủ động chen vào. Đây là mặt trái của việc bật ngắt lời khi dùng micro laptop trong phòng ồn. Lần chủ động ngắt lời được ghi trong video demo. |
+| Provider lỗi 401/429/timeout | Kiểm tra mã lỗi trong terminal hoặc dùng `voice-agent check --online` để chẩn đoán kết nối và khóa. | Đã thấy kiểm tra dừng khi thiếu khóa. Sau khi đặt khóa, `voice-agent check --online` báo hợp lệ. Trong tám phiên giọng nói ngày 12/12/2026 không gặp lỗi 401, 429 hay timeout nào, nên hành vi khi provider lỗi chưa được quan sát thực tế. |
+| Người dùng im lặng lâu | Agent chờ lượt mới trong phiên kết nối. | Trong transcript, khoảng từ lúc bot trả lời xong đến khi lượt người dùng kế tiếp kết thúc lên tới 22,1 s (`4932b0a3`) và 20,5 s (`8b3e3c1e`). Bot không tự nói gì trong lúc đó và phiên vẫn giữ kết nối. Chưa có cơ chế nhắc khi im lặng lâu (bài nâng cao D). |
 
 ## 6. Reproducibility
 
@@ -120,7 +168,12 @@ python -m venv .venv
 .\.venv\Scripts\voice-agent.exe run
 ```
 
-Điều kiện phần cứng và mạng của phiên đo giọng nói: TODO.
+Điều kiện phần cứng và mạng của các phiên đo giọng nói: laptop Intel Core
+i7-1260P, 15,7 GB RAM, Windows 11 Home. Micro tích hợp (Intel Smart Sound
+Technology microphone array), không dùng tai nghe, trong phòng có người nói
+chuyện. Kết nối Wi-Fi tốc độ liên kết 459 Mbps, gọi API OpenAI qua Internet.
+Server và client WebRTC cùng chạy trên máy này (`localhost:7860`). Silero VAD
+và Smart Turn v3 chạy trên CPU.
 
 ## 7. Bài nâng cao C: đo latency tự động
 
@@ -143,6 +196,20 @@ Handler của observer chạy trong task nền nên recorder không dựa vào t
 [`test_latency.py`](tests/test_latency.py) đẩy frame qua observer thật với đồng
 hồ giả và kiểm tra transcript ghi đúng 1,5 giây, cùng phần thống kê và lệnh CLI.
 
-So sánh trước/sau: cách cũ đo thủ công trên bản ghi màn hình cho từng câu. Cách
-mới đo mọi lượt và tách được thời gian theo STT, LLM và TTS. Số liệu đối chiếu
-hai cách trên cùng phiên: TODO.
+So sánh trước/sau: trước khi có observer, số liệu sẵn có là TTFB của từng dịch
+vụ in trong terminal, còn latency đầu-cuối phải bấm giờ trên bản ghi màn hình.
+Không có phiên nào được bấm giờ thủ công song song, nên phần so sánh dùng hai
+nguồn mà observer ghi cùng lúc:
+
+| Phiên | Số lượt | Latency đầu-cuối TB (s) | Tổng TTFB STT+LLM+TTS TB (s) | Phần TTFB không thấy (s) |
+| --- | ---: | ---: | ---: | ---: |
+| `e9f838d6` (VAD 0,2) | 16 | 3,33 | 2,27 | 1,06 |
+| `fe084cd6` (VAD 0,6) | 13 | 3,73 | 2,63 | 1,10 |
+| `7483de20` (VAD 1,0) | 5 | 4,48 | 3,39 | 1,09 |
+| `8b3e3c1e` (CP5, VAD 1,0) | 25 | 4,32 | 3,03 | 1,29 |
+
+Nếu chỉ cộng TTFB từ terminal, độ trễ người dùng cảm nhận bị đánh giá thấp
+khoảng 1,1–1,3 s mỗi lượt. Phần chênh lệch là thời gian chờ endpointing, phần
+ghép chữ trước khi đọc và đường truyền âm thanh ra. Observer ghi tổng cộng
+124 lượt có số đo qua bảy phiên mà không cần bấm giờ tay, và gom được theo
+cấu hình, đó là cách bảng ở mục 4 được lập.
