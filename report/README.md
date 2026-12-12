@@ -17,7 +17,7 @@ Quay lần lượt ba tình huống.
 2. Hỏi “GitHub Actions chạy kiểm thử tự động cho dự án Python thế nào?” để thử từ chối ngoài phạm vi.
 3. Hỏi “Hai đứa sửa cùng đoạn, Git báo conflict khi gộp, em giải quyết sao?”. Khi bot đang nói, hỏi chen “Xem lịch sử commit bằng lệnh nào?” và chờ câu trả lời mới.
 
-Link video: <dán link Google Drive vào đây>
+Link video: https://drive.google.com/file/d/1QHHMwzltrao5ch1bwxl7IfQC8E7dNN8c/view?usp=sharing
 
 ## Khai báo sử dụng AI
 
