@@ -27,10 +27,12 @@ def build_stt(cfg: AgentConfig):
     if cfg.stt_provider == "openai":
         from pipecat.services.openai.stt import OpenAISTTService
 
+        # language chỉ là gợi ý với gpt-4o-transcribe; prompt (STT_PROMPT) cho thêm ngữ cảnh
+        # và từ vựng để model không đoán sang ngôn ngữ khác khi đoạn âm thanh ngắn hoặc ồn.
         return OpenAISTTService(
             api_key=cfg.api_key("openai"),
             settings=OpenAISTTService.Settings(
-                **_drop_empty(model=model, language=_language(cfg.language))
+                **_drop_empty(model=model, language=_language(cfg.language), prompt=cfg.stt_prompt)
             ),
         )
     if cfg.stt_provider == "deepgram":
