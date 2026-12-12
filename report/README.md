@@ -24,3 +24,4 @@ Link video: <dán link Google Drive vào đây>
 | Công cụ | Dùng cho phần nào |
 | --- | --- |
 | OpenAI Codex | Đọc đề và mã nguồn, tổng hợp tài liệu Git chính thức, hỗ trợ soạn FAQ, bộ câu hỏi, tài liệu và chạy kiểm tra offline. |
+| Claude Code | Bài nâng cao C: viết `latency.py`, gắn `UserBotLatencyObserver` vào `bot.py`, thêm lệnh `voice-agent latency`, test `tests/test_latency.py` và cập nhật tài liệu tương ứng. |

@@ -80,8 +80,10 @@ fetch, gitignore và một câu ngoài phạm vi. Dùng cùng người nói, mic
 Giữ cả ba lần thử cùng cách nói và khoảng ngập ngừng.
 
 Đặt giá trị `VAD_STOP_SECS` tương ứng và khởi động lại agent cho mỗi lần thử.
-Đo từ khi dứt câu đến âm đầu tiên của bot trên bản ghi màn hình có tiếng.
-TTFB từng dịch vụ trong terminal dùng để tìm nguyên nhân khi có lượt chậm.
+Latency được đo tự động (mục 7): mỗi lượt ghi một dòng `role="latency"` vào
+transcript, gồm thời gian từ lúc người dùng dứt câu đến lúc bot bắt đầu nói,
+TTFB của STT/LLM/TTS và cấu hình đang chạy. Sau ba lần thử, chạy
+`voice-agent latency` để lấy trung bình, p50 và p90 cho từng cấu hình.
 Đếm số lượt bot bắt đầu đáp khi người dùng vẫn định nói tiếp và chấm từng
 câu theo nội dung FAQ hoặc hành vi từ chối.
 
@@ -120,3 +122,26 @@ python -m venv .venv
 
 Điều kiện phần cứng và mạng của phiên đo giọng nói: TODO.
 
+## 7. Bài nâng cao C: đo latency tự động
+
+Pipecat có sẵn `UserBotLatencyObserver`, dùng mốc `VADUserStoppedSpeakingFrame`
+(đã trừ `VAD_STOP_SECS` để ra lúc người dùng thật sự im lặng) và
+`BotStartedSpeakingFrame`. [`latency.py`](src/voice_agent/latency.py) thêm
+`LatencyRecorder` để nối sự kiện của observer vào `TranscriptLogger`.
+[`bot.py`](src/voice_agent/bot.py) gắn observer vào `PipelineWorker`.
+
+| Thành phần | Vai trò |
+| --- | --- |
+| `LatencyRecorder` | Ghi mỗi lượt người dùng một dòng `{"role": "latency", "latency_secs", "ttfb", "function_calls", "config"}`. Lời chào đầu phiên bị bỏ qua vì được đo từ lúc client kết nối. |
+| `config_tag(cfg)` | Ghi kèm `VAD_STOP_SECS`, model LLM/STT/TTS, `LLM_MAX_TOKENS` và giọng, để gom số liệu theo cấu hình mà không cần ghi tay. |
+| `voice-agent latency [file/glob…]` | Đọc `logs/transcript-*.jsonl` (mặc định), in n, trung bình, p50, p90, min, max và TTFB trung bình của từng dịch vụ theo từng cấu hình. Glob được mở rộng trong code để chạy được trên PowerShell. |
+
+Handler của observer chạy trong task nền nên recorder không dựa vào thứ tự giữa
+`on_latency_measured` và `on_latency_breakdown`. Lượt người dùng được nhận ra qua
+`user_turn_start_time` của breakdown. Test trong
+[`test_latency.py`](tests/test_latency.py) đẩy frame qua observer thật với đồng
+hồ giả và kiểm tra transcript ghi đúng 1,5 giây, cùng phần thống kê và lệnh CLI.
+
+So sánh trước/sau: cách cũ đo thủ công trên bản ghi màn hình cho từng câu. Cách
+mới đo mọi lượt và tách được thời gian theo STT, LLM và TTS. Số liệu đối chiếu
+hai cách trên cùng phiên: TODO.

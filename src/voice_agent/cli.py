@@ -1,4 +1,4 @@
-"""CLI: voice-agent {check, ask, eval, run, submission-check}."""
+"""CLI: voice-agent {check, ask, eval, run, latency, submission-check}."""
 
 from __future__ import annotations
 
@@ -11,9 +11,11 @@ import sys
 from .config import PROJECT_ROOT, ConfigError, load_config
 from .evaluation import accuracy, load_cases, run_eval
 from .knowledge import KnowledgeBase
+from .latency import expand_paths, format_report, load_latency_records
 from .tools import search_knowledge
 
 EVAL_PATH = PROJECT_ROOT / "eval" / "questions.json"
+TRANSCRIPT_GLOB = str(PROJECT_ROOT / "logs" / "transcript-*.jsonl")
 
 # Ngưỡng của checklist nộp bài (xem README, mục "Nộp bài").
 MIN_KB_ENTRIES = 15
@@ -139,6 +141,18 @@ def cmd_run(args: argparse.Namespace) -> int:
     return subprocess.call(cmd, env=os.environ.copy())
 
 
+def cmd_latency(args: argparse.Namespace) -> int:
+    paths = expand_paths(args.paths or [TRANSCRIPT_GLOB])
+    missing = [p for p in paths if not p.is_file()]
+    if missing:
+        print("✗ Không tìm thấy: " + ", ".join(map(str, missing)))
+        return 1
+    records = load_latency_records(paths)
+    print(f"{len(paths)} file transcript, {len(records)} lượt có số đo latency\n")
+    print(format_report(records))
+    return 0 if records else 1
+
+
 def has_video_link(text: str) -> bool:
     """Có link file Google Drive không (chỉ kiểm tra dạng link, không kiểm tra quyền xem)."""
     return DRIVE_FILE_LINK.search(text) is not None
@@ -228,6 +242,12 @@ def build_parser() -> argparse.ArgumentParser:
     run.add_argument("--host", default="localhost")
     run.add_argument("--port", type=int, default=7860)
     run.set_defaults(func=cmd_run)
+
+    lat = sub.add_parser(
+        "latency", help="Latency TB/p50/p90 từ transcript (gom theo cấu hình, offline)"
+    )
+    lat.add_argument("paths", nargs="*", help="File/glob JSONL (mặc định logs/transcript-*.jsonl)")
+    lat.set_defaults(func=cmd_latency)
 
     sub.add_parser("submission-check", help="Checklist trước khi nộp bài").set_defaults(
         func=cmd_submission_check
