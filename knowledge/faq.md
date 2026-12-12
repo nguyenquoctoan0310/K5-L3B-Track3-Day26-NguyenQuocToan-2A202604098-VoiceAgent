@@ -1,34 +1,66 @@
-# Knowledge base mẫu — Voice Agent cơ bản
+# Hỏi đáp Git cơ bản cho sinh viên
 
-Mỗi mục bắt đầu bằng "## Câu hỏi". Phần bên dưới là câu trả lời mà agent được phép dùng.
-Học viên thay file này bằng tài liệu của domain mình chọn (tối thiểu 15 mục).
+Tài liệu dành cho sinh viên lần đầu quản lý mã nguồn bài tập và làm việc trên nhánh trong repo nhóm.
+Nguồn tham khảo chính thức của Git:
 
-## Voice agent là gì?
-Voice agent là hệ thống trò chuyện bằng giọng nói: nghe người dùng nói, hiểu ý định, có thể gọi công cụ để lấy thông tin, rồi trả lời lại bằng giọng nói theo thời gian thực.
+- [Pro Git — Tạo và sao chép repo](https://git-scm.com/book/en/v2/Git-Basics-Getting-a-Git-Repository)
+- [Pro Git — Theo dõi và ghi lại thay đổi](https://git-scm.com/book/en/v2/Git-Basics-Recording-Changes-to-the-Repository)
+- [Pro Git — Làm việc với remote](https://git-scm.com/book/en/v2/Git-Basics-Working-with-Remotes)
+- [Pro Git — Tạo nhánh, gộp nhánh và xử lý xung đột](https://git-scm.com/book/en/v2/Git-Branching-Basic-Branching-and-Merging)
+- [Tài liệu git-config](https://git-scm.com/docs/git-config), [git-log](https://git-scm.com/docs/git-log),
+  [git-switch](https://git-scm.com/docs/git-switch), [git-restore](https://git-scm.com/docs/git-restore),
+  [git-stash](https://git-scm.com/docs/git-stash) và [gitignore](https://git-scm.com/docs/gitignore).
 
-## Pipeline cascade STT LLM TTS hoạt động như thế nào?
-Pipeline cascade gồm ba bước nối tiếp. Speech-to-Text chuyển giọng nói thành văn bản, mô hình ngôn ngữ LLM đọc văn bản và tạo câu trả lời, sau đó Text-to-Speech đọc câu trả lời thành giọng nói. Ưu điểm là dễ thay từng thành phần và dễ debug.
+## Khởi tạo kho Git mới trong thư mục hiện có
+Mở terminal tại thư mục bài tập và chạy `git init`. Git tạo thư mục ẩn `.git` để lưu dữ liệu quản lý phiên bản. Để có bản ghi đầu tiên, đưa các tệp cần lưu vào staging bằng `git add`, rồi tạo commit.
 
-## Speech-to-Text STT là gì?
-Speech-to-Text, hay nhận dạng giọng nói, là mô hình chuyển âm thanh thành văn bản. Ví dụ Whisper, GPT-4o Transcribe hoặc Deepgram Nova. Chất lượng STT ảnh hưởng trực tiếp tới việc agent hiểu đúng câu hỏi.
+## Sao chép và tải repo về máy bằng git clone
+Dùng `git clone <URL>` để tải repo cùng lịch sử commit về một thư mục mới. Git đặt tên mặc định cho địa chỉ nguồn là `origin`. Sau khi sao chép, chuyển terminal vào thư mục repo để làm việc.
 
-## Text-to-Speech TTS là gì?
-Text-to-Speech là mô hình tổng hợp giọng nói từ văn bản. Có thể chỉnh giọng đọc, tốc độ và phong cách. TTS dạng streaming giúp phát âm thanh ngay khi có câu đầu tiên, giảm thời gian chờ.
+## Xem tệp đã sửa và trạng thái staging bằng git status
+Chạy `git status` để biết đang ở nhánh nào, tệp nào đã sửa, tệp nào đã vào staging và tệp nào chưa được Git theo dõi. Đây là lệnh kiểm tra nhanh trước khi tạo commit.
 
-## VAD phát hiện giọng nói là gì?
-VAD, viết tắt của Voice Activity Detection, xác định lúc nào người dùng đang nói và lúc nào im lặng. Dự án này dùng Silero VAD. Tham số stop secs quyết định im lặng bao lâu thì coi là người dùng đã nói xong.
+## Đưa tệp vào vùng staging bằng git add
+Dùng `git add <tệp>` để chọn nội dung hiện tại của tệp cho commit kế tiếp. Nếu bạn sửa tiếp sau khi chạy lệnh, hãy chạy `git add` lại để cập nhật staging.
 
-## Độ trễ latency trong voice agent là gì?
-Độ trễ là khoảng thời gian từ lúc người dùng ngừng nói đến lúc nghe được âm thanh đầu tiên của bot. Hội thoại tự nhiên cần độ trễ dưới khoảng một giây. Độ trễ gồm thời gian chờ VAD, STT, thời gian ra token đầu tiên của LLM và thời gian ra âm thanh đầu tiên của TTS.
+## Lưu commit kèm mô tả thay đổi
+Sau khi chọn các thay đổi muốn ghi lại, chạy `git commit -m "Mô tả thay đổi"`. Commit lưu một bản chụp nội dung trong staging cùng thông điệp. Bản ghi này nằm trong repo trên máy.
 
-## Làm sao để giảm độ trễ?
-Có thể giảm stop secs của VAD, chọn model LLM nhỏ và nhanh, giới hạn số token trả lời, dùng TTS streaming và đặt server gần người dùng. Đổi lại, stop secs quá nhỏ sẽ dễ cắt ngang khi người dùng ngập ngừng.
+## Xem danh sách commit cũ và lịch sử bằng git log
+Chạy `git log` để xem mã commit, tác giả, thời gian và thông điệp. Muốn xem dạng gọn, dùng `git log --oneline` để mỗi commit hiện trên một dòng.
 
-## Barge-in hay ngắt lời là gì?
-Barge-in là khả năng người dùng nói chen ngang khi bot đang nói. Khi phát hiện người dùng nói, bot dừng phát âm thanh và lắng nghe câu mới. Trong dự án này bật tắt bằng biến ALLOW INTERRUPTIONS.
+## So sánh nội dung thay đổi bằng git diff
+Chạy `git diff` để xem chênh lệch giữa tệp đang sửa và staging. Để xem nội dung đã stage so với commit hiện tại, dùng `git diff --staged`.
 
-## Function calling giúp gì cho voice agent?
-Function calling cho phép LLM gọi công cụ như tra cứu tài liệu, kiểm tra đơn hàng hay đặt lịch. Nhờ vậy câu trả lời dựa trên dữ liệu thật thay vì mô hình tự đoán, giảm hiện tượng bịa thông tin.
+## Tạo nhánh mới và chuyển sang nhánh đó
+Dùng `git switch -c <tên-nhánh>` để tạo nhánh từ vị trí hiện tại và chuyển sang đó. Ví dụ, `git switch -c sua-giao-dien` cho phép bạn làm phần giao diện trên nhánh riêng.
 
-## Pipecat là gì?
-Pipecat là framework mã nguồn mở bằng Python để xây dựng voice agent thời gian thực. Pipecat ghép các thành phần như transport, STT, LLM, TTS thành một pipeline và hỗ trợ nhiều nhà cung cấp dịch vụ khác nhau.
+## Chuyển nhánh đã có hoặc quay lại main bằng git switch
+Chạy `git switch <tên-nhánh>`, ví dụ `git switch main`. Git có thể chặn thao tác nếu việc chuyển nhánh sẽ ghi đè nội dung đang sửa. Khi đó, bạn có thể commit phần đang làm hoặc cất tạm bằng stash trước.
+
+## Gộp nhánh bằng git merge
+Chuyển đến nhánh nhận thay đổi, rồi chạy `git merge <nhánh-nguồn>`. Ví dụ, để gộp nhánh `sua-giao-dien` vào `main`, chuyển sang `main` rồi chạy `git merge sua-giao-dien`.
+
+## Xử lý xung đột khi gộp nhánh (merge conflict)
+Dùng `git status` để tìm tệp đang xung đột. Mở từng tệp, quyết định nội dung cuối cùng và xóa các dấu đánh dấu xung đột. Sau khi kiểm tra kết quả, chạy `git add <tệp>` cho các tệp đã sửa rồi dùng `git merge --continue` để hoàn tất.
+
+## Tải commit mới từ origin bằng git fetch
+Chạy `git fetch origin` để lấy commit mới và cập nhật các tham chiếu theo dõi như `origin/main`. Nội dung nhánh đang làm được giữ nguyên. Bạn có thể kiểm tra thay đổi vừa tải trước khi tích hợp.
+
+## Kéo thay đổi vào nhánh đang làm bằng git pull
+Chạy `git pull` trên nhánh đã thiết lập upstream để tải thay đổi từ máy chủ và tích hợp vào nhánh hiện tại. Cách tích hợp phụ thuộc vào tùy chọn hoặc cấu hình. Nếu xảy ra xung đột, Git sẽ yêu cầu bạn xử lý để hoàn tất.
+
+## Gửi commit lên remote lần đầu bằng git push
+Dùng `git push origin <tên-nhánh>` để gửi các commit của nhánh địa phương lên repo từ xa. Với lần đẩy đầu tiên, có thể dùng `git push -u origin <tên-nhánh>` để đặt nhánh theo dõi cho các lần sau.
+
+## Bỏ qua file đuôi log và tệp chưa theo dõi bằng gitignore
+Thêm mẫu đường dẫn vào `.gitignore`, ví dụ `*.log` để bỏ qua tệp đuôi log và `.venv/` để bỏ qua thư mục môi trường ảo. Quy tắc áp dụng cho tệp Git chưa theo dõi. Các tệp đã được theo dõi vẫn xuất hiện khi thay đổi.
+
+## Bỏ tệp khỏi staging và giữ nội dung đang sửa
+Dùng `git restore --staged <tệp>` sau khi repo đã có commit đầu tiên. Lệnh đưa mục tương ứng trong staging về trạng thái ở commit hiện tại và giữ nguyên tệp trong thư mục làm việc.
+
+## Cất tạm thay đổi chưa commit bằng git stash
+Dùng `git stash push` để cất tạm thay đổi trên các tệp đã được theo dõi. Thêm `-u` nếu cần cất cả tệp mới chưa được theo dõi. Khi quay lại, dùng `git stash pop` để lấy lại nội dung đã cất gần nhất.
+
+## Đặt tên và email tác giả commit
+Chạy `git config user.name "Tên của bạn"` và `git config user.email "ten@example.com"` trong repo để đặt danh tính cho các commit mới của repo đó. Thêm `--global` vào mỗi lệnh nếu cần đặt mặc định cho tài khoản trên máy.

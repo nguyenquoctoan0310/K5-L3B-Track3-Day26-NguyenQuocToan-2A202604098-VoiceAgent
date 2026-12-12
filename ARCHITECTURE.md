@@ -1,62 +1,122 @@
 # Voice Agent Architecture Record
 
-Team cập nhật tài liệu này cùng source. Ghi quyết định kiểm chứng được (số liệu, file, lệnh),
-không ghi API key. `voice-agent submission-check` fail nếu còn chữ `TODO`.
-
-> 👀 Xem bài mẫu đã điền đầy đủ, có sơ đồ và biểu đồ: [`ARCHITECTURE.example.md`](docs/examples/ARCHITECTURE.example.md)
-
 ## 1. System overview
 
-Mô tả luồng từ âm thanh người dùng đến âm thanh trả lời, gồm transport, VAD, STT, LLM, tool,
-TTS và nơi ghi transcript. Sửa sơ đồ nếu bạn thay đổi pipeline.
+Trợ lý Git cơ bản hỗ trợ sinh viên lần đầu quản lý mã nguồn bài tập trên máy
+và làm việc với kho nhóm. Phạm vi gồm staging, commit, nhánh, gộp nhánh,
+remote và một số thao tác với tệp. Ví dụ ngoài phạm vi là thiết lập GitHub Actions.
 
 ```text
-Mic ─► WebRTC ─► VAD ─► STT ─► LLM ◄──► search_knowledge
-                                │
-Loa ◄── WebRTC ◄──────── TTS ◄──┘
+Mic ─► WebRTC ─► STT ─► Gom lượt người dùng (VAD) ─► LLM ◄──► search_knowledge
+                                                      │
+Loa ◄── WebRTC ◄────────────────────────── TTS ◄──────┘
 ```
 
-TODO: domain đã chọn, người dùng mục tiêu, phạm vi câu hỏi agent được trả lời.
+Trình duyệt trao đổi âm thanh với Pipecat qua WebRTC tại `localhost:7860/client`.
+Silero VAD theo dõi khi người dùng nói hoặc im lặng để hỗ trợ xác định lượt.
+STT tạo văn bản. LLM tra FAQ qua `search_knowledge`, sau đó TTS đọc câu trả lời.
+Sự kiện kết thúc lượt ghi văn bản vào `logs/transcript-<session>.jsonl`.
 
-## 2. Thành phần và cấu hình chốt
+### Baseline CP1
+
+FAQ mẫu đạt **10/10** ở lần chạy retrieval offline. Câu “độ trễ là gì” trả
+cả mục giảm độ trễ và mục định nghĩa với cùng điểm hiển thị 1,00. Câu “giá
+vàng hôm nay” trả về `found=false`. Kiểm tra online dừng ở bước đọc cấu hình
+trong lần đầu vì còn thiếu API key. Sau khi thiết lập khóa, `voice-agent check
+--online` xác thực thành công. Client tại `localhost:7860/client` kết nối
+WebRTC và TTS tạo được âm thanh cho lời chào.
+
+Một số lần thử bị kẹt ở trạng thái Connecting khi giao diện chọn WebSocket
+hoặc Twilio. Runner nhận được yêu cầu nhưng pipeline chỉ có cấu hình
+WebRTC. Lệnh `voice-agent run` hiện chạy Pipecat với `--transport webrtc`.
+Endpoint `/status` xác nhận chỉ có WebRTC và phiên kiểm tra bắt tay local đã kết nối.
+
+Để thử lại bằng giọng nói, dùng FAQ mẫu đã lưu tại `logs/baseline-faq.md`.
+Nội dung gốc có trong `knowledge/faq.md` ở commit `59420c8`. Chạy các lệnh sau
+trong một cửa sổ PowerShell riêng để cấu hình mẫu chỉ áp dụng cho phiên đó.
+
+```powershell
+$env:KNOWLEDGE_PATH = 'logs/baseline-faq.md'
+$env:AGENT_NAME = 'Trợ lý Day 26'
+$env:AGENT_PERSONA = 'Bạn thân thiện, nói ngắn gọn, dễ hiểu như một trợ giảng.'
+$env:AGENT_GREETING = 'Xin chào, mình là trợ lý giọng nói của lab Day 26. Bạn muốn hỏi gì về Voice Agent?'
+.\.venv\Scripts\voice-agent.exe run
+```
+
+Năm câu thử CP1 gồm “Voice agent là gì?”, “STT là gì?”, “VAD dùng để làm gì?”,
+“Làm sao giảm độ trễ?” và “Giá vàng hôm nay bao nhiêu?”.
+Kết quả giọng nói và vấn đề quan sát được từ trình duyệt: TODO.
+
+## 2. Thành phần và cấu hình ban đầu
 
 | Thành phần | Provider / model | Tham số chính | Lý do chọn |
 | --- | --- | --- | --- |
-| STT | TODO | TODO | TODO |
-| LLM | TODO | TODO | TODO |
-| TTS | TODO | TODO | TODO |
-| VAD / turn-taking | TODO | TODO | TODO |
-| Knowledge base | TODO (số mục, nguồn) | `KB_TOP_K`, `KB_MIN_SCORE` | TODO |
+| STT | OpenAI, `gpt-4o-transcribe` | Ngôn ngữ `vi` | Cấu hình mặc định dùng chung khóa OpenAI với LLM và TTS. |
+| LLM | OpenAI, `gpt-4.1-mini` | Nhiệt độ 0,3, tối đa 300 token | Dùng function calling để truy vấn FAQ và giới hạn độ dài lượt trả lời. |
+| TTS | OpenAI Realtime TTS, `gpt-realtime-2.1-mini` | Giọng `marin`, tốc độ 1,0 | Giữ giọng và tốc độ cố định khi so sánh cấu hình VAD. |
+| VAD / turn-taking | Silero | Ngưỡng tin cậy 0,7, thời gian im lặng ban đầu 0,2 giây, ngắt lời bật | Dùng mốc mặc định để so sánh với 0,6 và 1,0 giây. |
+| Knowledge base | 18 mục từ tài liệu chính thức của Git | `KB_TOP_K=3`, `KB_MIN_SCORE=0.2` | FAQ ngắn, có từ khóa tiếng Việt và tên lệnh Git. [Nguồn trong FAQ](knowledge/faq.md) |
 
 ## 3. Grounding và an toàn
 
-TODO: system prompt bắt buộc điều gì; khi nào gọi tool; xử lý `found=false`; cách tránh
-LLM trả lời ngoài tài liệu; thông tin nào không ghi vào log.
+System prompt yêu cầu LLM gọi `search_knowledge` trước mọi câu hỏi kiến thức
+và trả lời bằng tiếng Việt dựa trên nội dung trả về. Lời chào và cảm ơn được
+xử lý trực tiếp. Với câu mơ hồ, agent được hướng dẫn hỏi lại ngắn gọn.
+
+Tool bỏ dấu tiếng Việt, so khớp cụm một hoặc hai âm tiết theo IDF và ưu tiên
+từ khóa ở tiêu đề FAQ. Nếu mọi mục đều dưới ngưỡng 0,2, tool trả `found=false`.
+Prompt yêu cầu bot nói chưa có thông tin và gợi ý câu hỏi khác. Vì đây là quy
+tắc trong prompt, CP5 kiểm tra cách LLM thực sự dùng kết quả tool.
+
+Transcript lưu văn bản STT và phản hồi cùng mốc thời gian, mã phiên và cờ
+chào/ngắt lời khi có. Trình ghi transcript chỉ lưu văn bản. Khóa API nằm trong
+`.env`. Cần rà lại thông tin cá nhân trong lời nói trước khi trích transcript.
 
 ## 4. Thí nghiệm tuning
 
-Đo latency = từ lúc ngừng nói đến lúc nghe tiếng đầu tiên của bot (bấm giờ hoặc đọc TTFB
-trong log). Mỗi cấu hình hỏi cùng ≥ 5 câu.
+Chạy ba cấu hình với cùng FAQ Git và cùng các câu số 3, 7, 12, 15 và 19
+trong [bộ đánh giá](eval/questions.json). Các câu này bao phủ staging, diff,
+fetch, gitignore và một câu ngoài phạm vi. Dùng cùng người nói, micro và mạng.
+Giữ cả ba lần thử cùng cách nói và khoảng ngập ngừng.
 
-| # | Thay đổi so với baseline | Latency TB (s) | Số lần bị cắt lời | Đúng / tổng | Nhận xét |
+Đặt giá trị `VAD_STOP_SECS` tương ứng và khởi động lại agent cho mỗi lần thử.
+Đo từ khi dứt câu đến âm đầu tiên của bot trên bản ghi màn hình có tiếng.
+TTFB từng dịch vụ trong terminal dùng để tìm nguyên nhân khi có lượt chậm.
+Đếm số lượt bot bắt đầu đáp khi người dùng vẫn định nói tiếp và chấm từng
+câu theo nội dung FAQ hoặc hành vi từ chối.
+
+| # | VAD_STOP_SECS (s) | Latency TB (s) | Số lần bị cắt lời | Đúng / tổng | Nhận xét |
 | --- | --- | ---: | ---: | ---: | --- |
-| 0 | Baseline (`.env.example`) | TODO | TODO | TODO | TODO |
-| 1 | TODO | TODO | TODO | TODO | TODO |
-| 2 | TODO | TODO | TODO | TODO | TODO |
-| 3 | TODO | TODO | TODO | TODO | TODO |
+| 0 | 0,2 | TODO | TODO | TODO / 5 | Cấu hình mặc định. |
+| 1 | 0,6 | TODO | TODO | TODO / 5 | Thử tăng thời gian chờ khi ngập ngừng. |
+| 2 | 1,0 | TODO | TODO | TODO / 5 | Thử mức chờ dài nhất trong ba mức. |
 
-Kết luận cấu hình chốt và trade-off: TODO
+Chọn cấu hình sau khi đối chiếu độ trễ, số lượt cắt lời và số câu đúng. Kết quả: TODO.
 
 ## 5. Failure policy
 
-| Tình huống | Hành vi mong muốn | Đã kiểm tra? |
+| Tình huống | Hành vi mong muốn | Bằng chứng hiện có |
 | --- | --- | --- |
-| Câu hỏi ngoài tài liệu | Từ chối lịch sự, gợi ý chủ đề khác | TODO |
-| STT nghe sai / câu mơ hồ | Hỏi lại một câu ngắn | TODO |
-| Người dùng ngắt lời | TODO | TODO |
-| Provider lỗi 401/429/timeout | TODO | TODO |
-| Người dùng im lặng lâu | TODO | TODO |
+| Câu hỏi ngoài tài liệu | Từ chối lịch sự và gợi ý một chủ đề Git có trong FAQ. | Retrieval offline trả rỗng đúng 4/4. Phản hồi bằng giọng nói: TODO. |
+| STT nghe sai hoặc câu mơ hồ | Bot hỏi lại một câu ngắn khi nhận ra cần làm rõ. | TODO |
+| Người dùng ngắt lời | Bot dừng đọc và lắng nghe câu mới khi bật `ALLOW_INTERRUPTIONS`. | TODO |
+| Provider lỗi 401/429/timeout | Kiểm tra mã lỗi trong terminal hoặc dùng `voice-agent check --online` để chẩn đoán kết nối và khóa. | Đã thấy kiểm tra dừng khi thiếu khóa. Lỗi từ provider: TODO. |
+| Người dùng im lặng lâu | Agent chờ lượt mới trong phiên kết nối. | TODO |
 
 ## 6. Reproducibility
 
-TODO: phiên bản Python, `pipecat-ai`, model, lệnh chạy, phần cứng/mạng khi đo latency.
+Môi trường kiểm tra offline dùng Windows PowerShell, Python 3.11.0 và Pipecat
+1.18.0. Các model và tham số ban đầu nằm trong bảng ở mục 2, tương ứng với
+`.env.example`. Các gói trên máy lab được cài bằng
+`uv pip install --python .\.venv\Scripts\python.exe -e ".[dev]"`.
+
+```powershell
+python -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -e ".[dev]"
+.\.venv\Scripts\voice-agent.exe eval
+.\.venv\Scripts\voice-agent.exe check --online
+.\.venv\Scripts\voice-agent.exe run
+```
+
+Điều kiện phần cứng và mạng của phiên đo giọng nói: TODO.
+
