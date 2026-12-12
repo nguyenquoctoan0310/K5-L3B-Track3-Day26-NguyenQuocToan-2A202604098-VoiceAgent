@@ -22,6 +22,8 @@ cụm “danh sách commit” và “đuôi log” vào tiêu đề tương ứn
 
 Đọc các câu theo thứ tự bên dưới. Với mỗi dòng, lấy nội dung ở lượt `user`
 và lượt `assistant` tiếp theo. Bỏ qua câu chào đầu phiên khi đối chiếu.
+`voice-agent turns logs/transcript-<session>.jsonl` ghép sẵn các cặp này cùng
+latency và cờ bị ngắt thành bảng markdown.
 Chấm dựa trên thông tin trong mục FAQ mong đợi hoặc lời từ chối với các câu
 19–22. Nếu bot bị ngắt, ghi lại trong cột ghi chú.
 

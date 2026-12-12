@@ -15,7 +15,9 @@ from voice_agent.latency import (
     config_tag,
     expand_paths,
     format_report,
+    format_turns_table,
     load_latency_records,
+    pair_turns,
     percentile,
     summarize,
 )
@@ -179,3 +181,40 @@ def test_cli_latency_missing_or_empty(tmp_path):
     empty = tmp_path / "transcript-y.jsonl"
     write_jsonl(empty, [{"role": "user", "text": "hi"}])
     assert main(["latency", str(empty)]) == 1
+
+
+def test_pair_turns_skips_greeting_and_joins_split_question():
+    records = [
+        {"role": "assistant", "text": "Chào bạn", "greeting": True},
+        {"role": "user", "text": "git status"},
+        {"role": "user", "text": "dùng để làm gì"},
+        {"role": "latency", "latency_secs": 1.2},
+        {"role": "assistant", "text": "Xem trạng thái | tệp.", "interrupted": False},
+        {"role": "user", "text": "mưa ở Huế"},
+        {"role": "assistant", "text": "Xin lỗi, mình chưa có thông tin.", "interrupted": True},
+    ]
+    turns = pair_turns(records)
+    assert [t.user for t in turns] == ["git status dùng để làm gì", "mưa ở Huế"]
+    assert turns[0].latency_secs == 1.2 and turns[1].latency_secs is None
+    assert turns[1].interrupted
+
+    table = format_turns_table(turns)
+    assert "| 1 | git status dùng để làm gì | Xem trạng thái \\| tệp. | 1.20 |  |  |" in table
+    assert "| 2 | mưa ở Huế | Xin lỗi, mình chưa có thông tin. |  | có |  |" in table
+
+
+def test_cli_turns(tmp_path, capsys):
+    path = tmp_path / "transcript-t.jsonl"
+    write_jsonl(
+        path,
+        [
+            {"role": "user", "text": "git log"},
+            {"role": "latency", "latency_secs": 0.9},
+            {"role": "assistant", "text": "Xem lịch sử commit."},
+        ],
+    )
+    assert main(["turns", str(path)]) == 0
+    assert "| 1 | git log | Xem lịch sử commit. | 0.90 |" in capsys.readouterr().out
+    empty = tmp_path / "transcript-e.jsonl"
+    write_jsonl(empty, [{"role": "assistant", "text": "hi", "greeting": True}])
+    assert main(["turns", str(empty)]) == 1

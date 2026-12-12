@@ -129,6 +129,7 @@ Lệnh offline hữu ích (không cần mic, không gọi API):
 voice-agent ask "git diff xem thay đổi đã stage"  # xem tool search_knowledge trả gì
 voice-agent eval                   # retrieval accuracy trên eval/questions.json
 voice-agent latency                # latency TB/p50/p90 từ logs/transcript-*.jsonl, gom theo cấu hình
+voice-agent turns logs/transcript-<session>.jsonl  # bảng hỏi/đáp + latency để dán vào EVALUATION.md
 ```
 
 ## 3. Tuỳ chỉnh bằng `.env`
@@ -157,7 +158,7 @@ src/voice_agent/
 ├── bot.py         # pipeline Pipecat + transcript
 ├── evaluation.py  # đánh giá retrieval offline
 ├── latency.py     # ghi latency mỗi lượt vào transcript + thống kê (bài nâng cao C)
-└── cli.py         # voice-agent check | ask | eval | run | latency | submission-check
+└── cli.py         # voice-agent check | ask | eval | run | latency | turns | submission-check
 knowledge/faq.md   # tài liệu — bạn thay bằng domain của mình
 eval/questions.json
 ARCHITECTURE.md    # bạn hoàn thiện

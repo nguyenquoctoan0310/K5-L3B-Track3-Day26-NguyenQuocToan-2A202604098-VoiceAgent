@@ -134,6 +134,7 @@ Pipecat có sẵn `UserBotLatencyObserver`, dùng mốc `VADUserStoppedSpeakingF
 | --- | --- |
 | `LatencyRecorder` | Ghi mỗi lượt người dùng một dòng `{"role": "latency", "latency_secs", "ttfb", "function_calls", "config"}`. Lời chào đầu phiên bị bỏ qua vì được đo từ lúc client kết nối. |
 | `config_tag(cfg)` | Ghi kèm `VAD_STOP_SECS`, model LLM/STT/TTS, `LLM_MAX_TOKENS` và giọng, để gom số liệu theo cấu hình mà không cần ghi tay. |
+| `voice-agent turns <file/glob…>` | Ghép mỗi lượt `user` với lượt `assistant` kế tiếp và latency của lượt đó thành bảng markdown cho `docs/EVALUATION.md`. Cột chấm đúng/sai để trống cho người chấm. |
 | `voice-agent latency [file/glob…]` | Đọc `logs/transcript-*.jsonl` (mặc định), in n, trung bình, p50, p90, min, max và TTFB trung bình của từng dịch vụ theo từng cấu hình. Glob được mở rộng trong code để chạy được trên PowerShell. |
 
 Handler của observer chạy trong task nền nên recorder không dựa vào thứ tự giữa

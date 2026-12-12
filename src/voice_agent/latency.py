@@ -132,6 +132,61 @@ def load_latency_records(paths: Iterable[Path]) -> list[dict]:
     return records
 
 
+@dataclass(frozen=True)
+class Turn:
+    user: str
+    assistant: str
+    latency_secs: float | None
+    interrupted: bool
+
+
+def pair_turns(records: Iterable[dict]) -> list[Turn]:
+    """Ghép mỗi lượt ``user`` với lượt ``assistant`` kế tiếp và dòng latency giữa chúng.
+
+    Bỏ qua lời chào. Nếu người dùng nói tiếp trước khi bot trả lời (STT chia một câu
+    thành hai lượt), các đoạn được nối lại thành một câu hỏi.
+    """
+    turns: list[Turn] = []
+    question: list[str] = []
+    latency: float | None = None
+    for r in records:
+        role = r.get("role")
+        if role == "user":
+            question.append(str(r.get("text", "")).strip())
+        elif role == LATENCY_ROLE and question:
+            latency = float(r["latency_secs"])
+        elif role == "assistant" and question and not r.get("greeting"):
+            turns.append(
+                Turn(
+                    user=" ".join(q for q in question if q),
+                    assistant=str(r.get("text", "")).strip(),
+                    latency_secs=latency,
+                    interrupted=bool(r.get("interrupted")),
+                )
+            )
+            question, latency = [], None
+    return turns
+
+
+def _cell(text: str) -> str:
+    return " ".join(text.split()).replace("|", "\\|")
+
+
+def format_turns_table(turns: Sequence[Turn]) -> str:
+    """Bảng markdown để dán vào docs/EVALUATION.md; cột chấm điểm để trống cho người chấm."""
+    lines = [
+        "| # | STT nghe được | Bot trả lời | Latency (s) | Bị ngắt | Đúng tài liệu? |",
+        "| --- | --- | --- | ---: | --- | --- |",
+    ]
+    for i, t in enumerate(turns, 1):
+        latency = "" if t.latency_secs is None else f"{t.latency_secs:.2f}"
+        lines.append(
+            f"| {i} | {_cell(t.user)} | {_cell(t.assistant)} | {latency} | "
+            f"{'có' if t.interrupted else ''} |  |"
+        )
+    return "\n".join(lines)
+
+
 def group_key(record: dict) -> str:
     cfg = record.get("config") or {}
     if not cfg:

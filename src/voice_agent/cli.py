@@ -1,4 +1,4 @@
-"""CLI: voice-agent {check, ask, eval, run, latency, submission-check}."""
+"""CLI: voice-agent {check, ask, eval, run, latency, turns, submission-check}."""
 
 from __future__ import annotations
 
@@ -11,8 +11,15 @@ import sys
 from .config import PROJECT_ROOT, ConfigError, load_config
 from .evaluation import accuracy, load_cases, run_eval
 from .knowledge import KnowledgeBase
-from .latency import expand_paths, format_report, load_latency_records
+from .latency import (
+    expand_paths,
+    format_report,
+    format_turns_table,
+    load_latency_records,
+    pair_turns,
+)
 from .tools import search_knowledge
+from .transcript import read_transcript
 
 EVAL_PATH = PROJECT_ROOT / "eval" / "questions.json"
 TRANSCRIPT_GLOB = str(PROJECT_ROOT / "logs" / "transcript-*.jsonl")
@@ -153,6 +160,20 @@ def cmd_latency(args: argparse.Namespace) -> int:
     return 0 if records else 1
 
 
+def cmd_turns(args: argparse.Namespace) -> int:
+    paths = expand_paths(args.paths)
+    missing = [p for p in paths if not p.is_file()]
+    if missing:
+        print("✗ Không tìm thấy: " + ", ".join(map(str, missing)))
+        return 1
+    turns = [t for path in paths for t in pair_turns(read_transcript(path))]
+    if not turns:
+        print("Chưa có cặp hỏi/đáp nào trong transcript.")
+        return 1
+    print(format_turns_table(turns))
+    return 0
+
+
 def has_video_link(text: str) -> bool:
     """Có link file Google Drive không (chỉ kiểm tra dạng link, không kiểm tra quyền xem)."""
     return DRIVE_FILE_LINK.search(text) is not None
@@ -248,6 +269,12 @@ def build_parser() -> argparse.ArgumentParser:
     )
     lat.add_argument("paths", nargs="*", help="File/glob JSONL (mặc định logs/transcript-*.jsonl)")
     lat.set_defaults(func=cmd_latency)
+
+    turns = sub.add_parser(
+        "turns", help="In cặp hỏi/đáp + latency từ transcript thành bảng markdown (offline)"
+    )
+    turns.add_argument("paths", nargs="+", help="File/glob JSONL, vd logs/transcript-abc.jsonl")
+    turns.set_defaults(func=cmd_turns)
 
     sub.add_parser("submission-check", help="Checklist trước khi nộp bài").set_defaults(
         func=cmd_submission_check
